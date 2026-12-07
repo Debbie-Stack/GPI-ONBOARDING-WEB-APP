@@ -151,7 +151,10 @@ function isValidDemoData(value) {
         (record.hodId === null || typeof record.hodId === 'string') &&
         typeof record.hrUserId === 'string' &&
         record.status === 'HR Approved & Handed Over' &&
-        typeof record.handedOverAt === 'string') &&
+        typeof record.handedOverAt === 'string' &&
+        (record.acknowledged === undefined || typeof record.acknowledged === 'boolean') &&
+        ['id', 'employeeName', 'employeeDepartment', 'employeeJobTitle', 'hodName', 'hrName', 'hrEmail', 'acknowledgedAt', 'acknowledgedByHodId']
+          .every((key) => record[key] === undefined || typeof record[key] === 'string')) &&
       new Set(value.handovers.map((record) => record.employeeId)).size === value.handovers.length
     ))
   )

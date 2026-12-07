@@ -335,8 +335,27 @@ export function DemoDataProvider({ children }) {
   const saveHandover = useCallback((handover) => {
     setData((current) => {
       if (current.handovers.some((record) => record.employeeId === handover.employeeId)) return current
-      return { ...current, handovers: [...current.handovers, handover] }
+      return {
+        ...current,
+        handovers: [...current.handovers, { ...handover, acknowledged: false }],
+      }
     })
+  }, [])
+
+  const acknowledgeHandover = useCallback((employeeId, hodId) => {
+    setData((current) => ({
+      ...current,
+      handovers: current.handovers.map((record) =>
+        record.employeeId === employeeId && record.hodId === hodId
+          ? {
+            ...record,
+            acknowledged: true,
+            acknowledgedAt: new Date().toISOString(),
+            acknowledgedByHodId: hodId,
+          }
+          : record,
+      ),
+    }))
   }, [])
 
   const markTourSeen = useCallback((userId) => {
@@ -369,6 +388,7 @@ export function DemoDataProvider({ children }) {
     saveBuddyObservation,
     saveManagerReview,
     saveHandover,
+    acknowledgeHandover,
     markTourSeen,
     resetDemoData,
   }), [
@@ -393,6 +413,7 @@ export function DemoDataProvider({ children }) {
     saveBuddyObservation,
     saveManagerReview,
     saveHandover,
+    acknowledgeHandover,
     markTourSeen,
     resetDemoData,
   ])

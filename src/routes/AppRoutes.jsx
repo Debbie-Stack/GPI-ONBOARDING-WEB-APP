@@ -9,7 +9,7 @@ import {
   saveRegisteredAccounts,
   verifyRegisteredAccountPassword,
 } from '../data/accountStore'
-import { onboardingStartDate, onboardingTasks as onboardingTaskTemplates } from '../data/onboardingMockData'
+import { HSE_INDUCTION_TASK_ID, onboardingStartDate, onboardingTasks as onboardingTaskTemplates } from '../data/onboardingMockData'
 import {
   clearDemoSession,
   restoreDemoSession,
@@ -37,6 +37,10 @@ function createEmployeeJourneyTasks(employeeId) {
   }))
 }
 
+function taskIsComplete(task) {
+  return task.isCompleted || task.status === 'Completed'
+}
+
 export default function AppRoutes() {
   const [accountRegistry, setAccountRegistry] = useState({ accounts: [], warning: '' })
   const [registryLoaded, setRegistryLoaded] = useState(false)
@@ -48,7 +52,7 @@ export default function AppRoutes() {
   const [sessionWarning, setSessionWarning] = useState('')
   const [logoutOpen, setLogoutOpen] = useState(false)
   const navigate = useNavigate()
-  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, markTourSeen, resetDemoData } = useDemoData()
+  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, acknowledgeHandover: persistHandoverAcknowledgement, markTourSeen, resetDemoData } = useDemoData()
   useEffect(() => {
     let active = true
     try {
@@ -78,10 +82,14 @@ export default function AppRoutes() {
   const assignedEmployeeIds = account
     ? Object.entries(data.buddyAssignments).filter(([, buddyId]) => buddyId === account.id).map(([employeeId]) => employeeId)
     : []
+  const registeredEmployeeIds = new Set(
+    accounts.filter((item) => item.roleId === 'employee').map((item) => item.employeeId),
+  )
   const hodEmployeeIds = account?.roleId === 'hod'
     ? [...new Set([
-      ...(account.employeeIds || []),
-      ...accounts.filter((item) => item.roleId === 'employee' && item.hodId === account.id).map((item) => item.employeeId),
+      ...data.handovers
+        .filter((record) => record.hodId === account.id && registeredEmployeeIds.has(record.employeeId))
+        .map((record) => record.employeeId),
     ])]
     : []
   const user = account ? {
@@ -161,6 +169,25 @@ export default function AppRoutes() {
     return ''
   }
 
+  function assignEmployeeHod(employeeId, hodId) {
+    if (role?.id !== 'hr') return 'Only a CG HR Administrator can assign an HOD.'
+    const employee = registeredAccounts.find((item) => item.roleId === 'employee' && item.employeeId === employeeId)
+    if (!employee) return 'The registered employee account could not be found.'
+    if (data.handovers.some((record) => record.employeeId === employeeId)) {
+      return 'The HOD assignment cannot be changed after the employee has been handed over.'
+    }
+    const hod = registeredAccounts.find((item) => item.roleId === 'hod' && item.id === hodId)
+    if (!hod) return 'Select a currently registered Head of Department account.'
+
+    const nextRegisteredAccounts = registeredAccounts.map((item) =>
+      item.id === employee.id ? { ...item, hodId: hod.id } : item,
+    )
+    const saveError = saveRegisteredAccounts(nextRegisteredAccounts)
+    if (saveError) return saveError
+    setAccountRegistry({ accounts: nextRegisteredAccounts, warning: '' })
+    return ''
+  }
+
   function deleteAccount(userId) {
     const blocker = getAccountDeletionBlocker(userId)
     if (blocker) return blocker
@@ -231,10 +258,50 @@ export default function AppRoutes() {
   }
 
   function recordHandover(handover) {
+    if (role?.id !== 'hr' || !user) return 'Only a CG HR Administrator can confirm an employee handover.'
     if (data.handovers.some((record) => record.employeeId === handover.employeeId)) {
       return 'This employee has already been handed over to an HOD.'
     }
-    persistHandover(handover)
+    const employee = registeredAccounts.find((item) =>
+      item.roleId === 'employee' && item.employeeId === handover.employeeId,
+    )
+    const hod = registeredAccounts.find((item) => item.roleId === 'hod' && item.id === handover.hodId)
+    if (!employee || !hod || employee.hodId !== hod.id) {
+      return 'Assign a registered HOD to this employee before confirming the handover.'
+    }
+    const employeeTasks = data.journeyTasks.filter((task) => task.employeeId === employee.employeeId)
+    const hseTask = employeeTasks.find((task) =>
+      task.id === HSE_INDUCTION_TASK_ID || task.templateId === HSE_INDUCTION_TASK_ID,
+    )
+    if (!hseTask || !taskIsComplete(hseTask)) {
+      return 'Complete the employee’s mandatory HSE induction before handover.'
+    }
+    const hrRequirements = employeeTasks.filter((task) =>
+      task.onboardingDay === 1 && (task.assignedTo || task.owner) === 'HR',
+    )
+    if (hrRequirements.length === 0 || !hrRequirements.every(taskIsComplete)) {
+      return 'Complete all Day 1 HR onboarding requirements in the employee’s journey before handover.'
+    }
+
+    persistHandover({
+      ...handover,
+      id: `handover-${employee.employeeId}-${Date.now()}`,
+      employeeName: employee.name,
+      employeeDepartment: employee.department,
+      employeeJobTitle: employee.jobTitle,
+      hodName: hod.name,
+      hrName: user.name,
+      hrEmail: user.email,
+      acknowledged: false,
+    })
+    return ''
+  }
+
+  function acknowledgeHandover(employeeId) {
+    if (role?.id !== 'hod' || !user) return 'Only the assigned HOD can acknowledge this handover.'
+    const handover = data.handovers.find((record) => record.employeeId === employeeId)
+    if (!handover || handover.hodId !== user.id) return 'This handover is not assigned to the signed-in HOD.'
+    persistHandoverAcknowledgement(employeeId, user.id)
     return ''
   }
 
@@ -334,6 +401,8 @@ export default function AppRoutes() {
           saveBuddyObservation={saveBuddyObservation}
           saveManagerReview={saveManagerReview}
           saveHandover={recordHandover}
+          assignEmployeeHod={assignEmployeeHod}
+          acknowledgeHandover={acknowledgeHandover}
           addProvisioning={addProvisioning}
           clearProvisioning={clearProvisioning}
           assignEquipment={assignEquipment}
@@ -381,6 +450,8 @@ function Workspace({
   saveBuddyObservation,
   saveManagerReview,
   saveHandover,
+  assignEmployeeHod,
+  acknowledgeHandover,
   clearProvisioning,
   assignEquipment,
   saveHodFeedback,
@@ -539,6 +610,8 @@ function Workspace({
         onSaveManagerReview={saveManagerReview}
         handovers={data.handovers}
         onSaveHandover={saveHandover}
+        onAssignEmployeeHod={assignEmployeeHod}
+        onAcknowledgeHandover={acknowledgeHandover}
         onAssignEquipment={assignEquipment}
         onSaveHodFeedback={saveHodFeedback}
         onSaveHodApproval={saveHodApproval}

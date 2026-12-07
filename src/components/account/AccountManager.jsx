@@ -183,7 +183,6 @@ export default function AccountManager({
             <label>Employee ID <span className="field-optional">(optional; generated if blank)</span><input name="employeeId" autoComplete="off" maxLength={80} /></label>
             <label>Department / work area<select name="department" required defaultValue=""><option value="" disabled>Select a work area</option>{WORK_AREAS.map((area) => <option key={area} value={area}>{area}</option>)}</select></label>
             <label>Job title<input name="jobTitle" required maxLength={100} /></label>
-            <label>Assigned HOD <span className="field-optional">(optional)</span><select name="hodId" defaultValue=""><option value="">Not assigned yet</option>{accounts.filter((account) => account.roleId === 'hod').map((account) => <option key={account.id} value={account.id}>{account.name} · {account.department}</option>)}</select></label>
           </>}
 
           {(selectedRoleId === 'buddy' || selectedRoleId === 'hod') && <>

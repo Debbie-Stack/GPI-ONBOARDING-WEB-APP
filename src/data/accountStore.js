@@ -260,16 +260,12 @@ export function createRegisteredAccount(roleId, values, existingAccounts) {
     ) {
       return { account: null, error: 'That Employee ID is already in use.' }
     }
-    const hodId = values.hodId || ''
-    if (hodId && !existingAccounts.some((item) => item.id === hodId && item.roleId === 'hod')) {
-      return { account: null, error: 'Select a valid registered HOD or leave the field unassigned.' }
-    }
     Object.assign(account, {
       employeeId,
       department,
       jobTitle,
       role: jobTitle,
-      hodId,
+      hodId: '',
       startDate: resumptionDate,
     })
   } else if (roleId === 'buddy' || roleId === 'hod') {

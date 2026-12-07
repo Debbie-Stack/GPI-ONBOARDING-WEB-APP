@@ -47,6 +47,8 @@ export default function DashboardPage({
   onSaveManagerReview,
   handovers = [],
   onSaveHandover,
+  onAssignEmployeeHod,
+  onAcknowledgeHandover,
   onResetDemoData,
   accounts = [],
   employeeMessages = [],
@@ -131,6 +133,7 @@ export default function DashboardPage({
       accounts={accounts}
       onboardingTasks={onboardingTasks}
       handovers={handovers}
+      onAssignEmployeeHod={onAssignEmployeeHod}
       onSaveHandover={onSaveHandover}
     />
   }
@@ -141,6 +144,8 @@ export default function DashboardPage({
       page={page}
       accounts={accounts}
       onboardingTasks={onboardingTasks}
+      handovers={handovers}
+      onAcknowledgeHandover={onAcknowledgeHandover}
       hodFeedback={hodFeedback}
       hodApprovals={hodApprovals}
       onSaveHodFeedback={onSaveHodFeedback}
@@ -240,7 +245,7 @@ export default function DashboardPage({
   </div>
 }
 
-function HodWorkflowPage({ role, page, accounts, onboardingTasks, hodFeedback = [], hodApprovals = [], onSaveHodFeedback, onSaveHodApproval, checkins = [], employeeMessages = [], onMarkEmployeeMessageRead, onSaveEmployeeMessageResponse, onAcknowledgeFeedback, onSaveFollowupPlan }) {
+function HodWorkflowPage({ role, page, accounts, onboardingTasks, handovers = [], onAcknowledgeHandover, hodFeedback = [], hodApprovals = [], onSaveHodFeedback, onSaveHodApproval, checkins = [], employeeMessages = [], onMarkEmployeeMessageRead, onSaveEmployeeMessageResponse, onAcknowledgeFeedback, onSaveFollowupPlan }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [feedback, setFeedback] = useState('')
   const [approvalOpen, setApprovalOpen] = useState(false)
@@ -249,7 +254,7 @@ function HodWorkflowPage({ role, page, accounts, onboardingTasks, hodFeedback = 
   const milestoneOptions = onboardingMilestones
   const assignedEmployees = accounts
     .filter((account) => account.roleId === 'employee')
-    .filter((account) => account.hodId === role.userId || (role.employeeIds || []).includes(account.employeeId))
+    .filter((account) => (role.employeeIds || []).includes(account.employeeId))
     .map((account) => {
       const tasks = onboardingTasks.filter((task) => task.employeeId === account.employeeId)
       const progress = getOnboardingProgress(tasks)
@@ -263,6 +268,13 @@ function HodWorkflowPage({ role, page, accounts, onboardingTasks, hodFeedback = 
         progress,
       }
     })
+  const pendingHandoverNotifications = handovers
+    .filter((handover) => handover.hodId === role.userId && handover.acknowledged !== true)
+    .map((handover) => ({
+      handover,
+      employee: assignedEmployees.find((item) => item.employeeId === handover.employeeId),
+    }))
+    .filter((item) => item.employee)
   const selectedEmployee = assignedEmployees.find((employee) => employee.employeeId === selectedEmployeeId) || assignedEmployees[0]
   const employeeFeedback = selectedEmployee
     ? hodFeedback.filter((item) => item.employeeId === selectedEmployee.employeeId)
@@ -329,6 +341,37 @@ function HodWorkflowPage({ role, page, accounts, onboardingTasks, hodFeedback = 
         <article><span>Pending Approvals</span><strong>{pendingApprovals}</strong><small>{pendingApprovals ? 'Milestones awaiting approval' : 'No pending approvals'}</small></article>
         <article><span>Pending Feedback</span><strong>{pendingFeedback}</strong><small>{pendingFeedback ? 'Employees requiring feedback' : 'No pending feedback'}</small></article>
       </div>
+      {pendingHandoverNotifications.length > 0 && <Panel
+        className="hod-handover-panel"
+        title="New Employee Assigned to You!"
+        subtitle="Review and acknowledge each employee handed over to your department."
+      >
+        {pendingHandoverNotifications.map(({ employee, handover }) => {
+          const handedOverDate = handover?.handedOverAt ? new Date(handover.handedOverAt) : null
+          const dateLabel = handedOverDate && !Number.isNaN(handedOverDate.getTime())
+            ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(handedOverDate)
+            : ''
+          return <div className="notification-item" key={employee.employeeId}>
+            <span className="notif-icon blue"><CheckCircle2 size={16} /></span>
+            <div>
+              <strong>{employee.name}</strong>
+              <p>{employee.name} has been handed over to you by HR and is ready to begin GPI departmental induction.</p>
+              <small>{employee.department} · {employee.jobTitle || employee.role}{dateLabel ? ` · ${dateLabel}` : ''}</small>
+              <small>Assigned by {handover.hrName || 'CG HR Administrator'}</small>
+            </div>
+            <StatusBadge>Assigned to you</StatusBadge>
+            <button type="button" className="small-outline" onClick={() => {
+              const error = onAcknowledgeHandover?.(employee.employeeId)
+              if (error) {
+                setNotice(error)
+              } else {
+                setNotice(`Handover for ${employee.name} acknowledged.`)
+              }
+              window.setTimeout(() => setNotice(''), 3500)
+            }}>Acknowledge</button>
+          </div>
+        })}
+      </Panel>}
       {page === 'employee-feedback' && <HodEmployeeFeedbackPage
         role={role}
         employees={assignedEmployees}
