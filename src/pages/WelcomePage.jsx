@@ -66,9 +66,9 @@ export default function WelcomePage({ accounts, selectedAccount, accountStorageW
       <section className="welcome-layout">
         <div className="welcome-copy">
           <h1><span className="welcome-headline-first">Every new beginning</span>{' '}<span className="welcome-headline-accent">thoughtfully connected</span></h1>
-          <p className="welcome-lead">One clear, supportive onboarding journey for every new employee joining GPI — from first welcome to feeling right at home.</p>
+          <p className="welcome-lead">One clear, supportive onboarding journey for every new employee joining GPI.  From first welcome to feeling right at home.</p>
           <div className="welcome-benefits">
-            <div><span className="benefit-check"><Check size={14} /></span><span><strong>One connected experience</strong><small>People, teams and tools in one place</small></span></div>
+            <div><span className="benefit-check"><Check size={14} /></span><span><strong>One connected experience</strong><small>Colleagues, teams and tools in one place</small></span></div>
             <div><span className="benefit-check"><Check size={14} /></span><span><strong>Clear ownership at every step</strong><small>Everyone knows what happens next</small></span></div>
             <div><span className="benefit-check"><Check size={14} /></span><span><strong>Built around people</strong><small>A warm welcome, not another checklist</small></span></div>
           </div>

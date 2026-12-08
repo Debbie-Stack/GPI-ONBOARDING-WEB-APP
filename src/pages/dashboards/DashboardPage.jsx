@@ -811,10 +811,10 @@ function TrendChart() {
   return <Panel className="trend-panel" title="Onboarding activity" subtitle="New starters and completions over time" action={<button className="subtle-select">Last 6 months <ChevronDown size={13} /></button>}>
     <div className="chart-legend"><span><i className="legend-dot blue-dot" /> Started</span><span><i className="legend-dot green-dot" /> Completed</span></div>
     <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={onboardingTrend} margin={{ top: 10, right: 7, bottom: 0, left: -20 }}>
-      <defs><linearGradient id="startedFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2563eb" stopOpacity={0.14} /><stop offset="100%" stopColor="#2563eb" stopOpacity={0} /></linearGradient><linearGradient id="completedFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#16a34a" stopOpacity={0.12} /><stop offset="100%" stopColor="#16a34a" stopOpacity={0} /></linearGradient></defs>
+      <defs><linearGradient id="startedFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#706843" stopOpacity={0.16} /><stop offset="100%" stopColor="#706843" stopOpacity={0} /></linearGradient><linearGradient id="completedFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#16683d" stopOpacity={0.14} /><stop offset="100%" stopColor="#16683d" stopOpacity={0} /></linearGradient></defs>
       <CartesianGrid vertical={false} stroke="#edf0f4" strokeDasharray="3 4" /><XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#8a94a5', fontSize: 11 }} dy={8} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8a94a5', fontSize: 11 }} />
       <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #e8edf3', boxShadow: '0 8px 24px #172b4d12', fontSize: 12 }} />
-      <Area type="monotone" dataKey="started" stroke="#2563eb" strokeWidth={2.2} fill="url(#startedFill)" /><Area type="monotone" dataKey="completed" stroke="#16a34a" strokeWidth={2.2} fill="url(#completedFill)" />
+      <Area type="monotone" dataKey="started" stroke="#706843" strokeWidth={2.2} fill="url(#startedFill)" /><Area type="monotone" dataKey="completed" stroke="#16683d" strokeWidth={2.2} fill="url(#completedFill)" />
     </AreaChart></ResponsiveContainer></div>
   </Panel>
 }
