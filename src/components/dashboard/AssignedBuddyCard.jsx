@@ -3,7 +3,7 @@ import { MessageCircle, Search, UserRound, UserRoundPlus } from 'lucide-react'
 import Modal from '../ui/Modal'
 import Panel from '../ui/Panel'
 
-export default function AssignedBuddyCard({ employeeName, assignedBuddy, buddies, onAssign, onContact }) {
+export default function AssignedBuddyCard({ employeeName, assignedBuddy, buddies, onAssign, onMessageBuddy, unreadMessages = 0 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [confirmReplacement, setConfirmReplacement] = useState(false)
   const [selectedBuddyId, setSelectedBuddyId] = useState('')
@@ -54,7 +54,7 @@ export default function AssignedBuddyCard({ employeeName, assignedBuddy, buddies
             </div>
             <div className="assigned-buddy-actions">
               <button type="button" className="secondary-button" onClick={openAssignment}>Change Buddy</button>
-              <button type="button" className="primary-button" onClick={() => onContact(assignedBuddy)}><MessageCircle size={14} /> Contact</button>
+              <button type="button" className="primary-button" onClick={onMessageBuddy}><MessageCircle size={14} /> Message Buddy{unreadMessages > 0 && <span className="buddy-message-unread-badge" aria-label={`${unreadMessages} new messages`}>{unreadMessages}</span>}</button>
             </div>
           </div>
         ) : (

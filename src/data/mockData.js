@@ -27,11 +27,13 @@ export const roleNavigation = {
   ],
   buddy: [
     { label: 'Overview', icon: LayoutDashboard, page: 'overview' },
+    { label: 'Messages', icon: MessageSquareText, page: 'buddy-messages' },
     { label: 'Check-ins', icon: UserRoundCheck, page: 'checkins' },
     { label: 'Weekly feedback', icon: MessageSquareText, page: 'weekly-feedback' },
   ],
   employee: [
     { label: 'My 90-Day Journey', icon: CalendarDays, page: 'onboarding-journey' },
+    { label: 'Message Buddy', icon: MessageSquareText, page: 'buddy-messages' },
     { label: 'New Employee Feedback', icon: MessageSquareText, page: 'employee-feedback' },
   ],
 }

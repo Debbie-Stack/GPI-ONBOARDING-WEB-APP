@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react'
 import { roleNavigation } from '../../data/mockData'
 import gpiLogo from '../../assets/GPI logo.png'
 
-export default function Sidebar({ role, collapsed, onToggle, onExit, activePage, onPageChange, unreadEmployeeFeedback = 0, unreadHodResponses = 0 }) {
+export default function Sidebar({ role, collapsed, onToggle, onExit, activePage, onPageChange, unreadEmployeeFeedback = 0, unreadHodResponses = 0, unreadBuddyMessages = 0 }) {
   const items = roleNavigation[role.id]
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -21,6 +21,9 @@ export default function Sidebar({ role, collapsed, onToggle, onExit, activePage,
               role.id === 'employee'
                 ? unreadHodResponses > 0 && <i className="nav-count" aria-label={`${unreadHodResponses} unread HOD responses`}>{unreadHodResponses}</i>
                 : unreadEmployeeFeedback > 0 && !collapsed && <i className="nav-count">{unreadEmployeeFeedback}</i>
+            )}
+            {page === 'buddy-messages' && unreadBuddyMessages > 0 && (
+              <i className="nav-count" aria-label={`${unreadBuddyMessages} unread Buddy messages`}>{unreadBuddyMessages}</i>
             )}
           </button>
         ))}

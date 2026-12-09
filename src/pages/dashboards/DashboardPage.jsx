@@ -16,6 +16,7 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import Modal from '../../components/ui/Modal'
 import LoadingState from '../../components/ui/LoadingState'
 import FeedbackInbox from '../../components/feedback/FeedbackInbox'
+import BuddyMessagingPage from '../../components/messaging/BuddyMessagingPage'
 import { onboardingMilestones } from '../../data/onboardingMockData'
 import { getCurrentOnboardingDay, getOnboardingProgress } from '../../utils/onboarding'
 import HrOnboardingHandoverPage from './HrOnboardingHandoverPage'
@@ -56,6 +57,11 @@ export default function DashboardPage({
   onSaveEmployeeMessageResponse,
   onSubmitEmployeeMessage,
   onMarkEmployeeResponseRead,
+  buddyMessages = [],
+  buddyMessageEmployees = [],
+  assignedBuddy = null,
+  onSendBuddyMessage,
+  onMarkBuddyMessagesRead,
 }) {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -125,6 +131,17 @@ export default function DashboardPage({
         onMarkResponsesRead={onMarkEmployeeResponseRead}
       />
     }
+  }
+
+  if (page === 'buddy-messages' && ['employee', 'buddy'].includes(role.id)) {
+    return <BuddyMessagingPage
+      role={role}
+      employees={buddyMessageEmployees}
+      buddy={assignedBuddy}
+      messages={buddyMessages}
+      onSendMessage={onSendBuddyMessage}
+      onMarkRead={onMarkBuddyMessagesRead}
+    />
   }
 
   if (role.id === 'hr') {

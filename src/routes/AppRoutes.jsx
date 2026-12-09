@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { roles, roleNavigation } from '../data/mockData'
 import {
@@ -52,7 +52,7 @@ export default function AppRoutes() {
   const [sessionWarning, setSessionWarning] = useState('')
   const [logoutOpen, setLogoutOpen] = useState(false)
   const navigate = useNavigate()
-  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, acknowledgeHandover: persistHandoverAcknowledgement, markTourSeen, resetDemoData } = useDemoData()
+  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, sendBuddyMessage, markBuddyMessagesRead, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, acknowledgeHandover: persistHandoverAcknowledgement, markTourSeen, resetDemoData } = useDemoData()
   useEffect(() => {
     let active = true
     try {
@@ -113,6 +113,45 @@ export default function AppRoutes() {
     initials: user.initials,
     department: user.department,
   } : null
+  const activeAccountId = account?.id
+  const activeAccountName = account?.name
+  const activeAccountRoleId = account?.roleId
+  const activeEmployeeId = account?.employeeId
+  const sendBuddyMessageForUser = useCallback((employeeId, body) => {
+    if (!activeAccountRoleId || !['employee', 'buddy'].includes(activeAccountRoleId)) return false
+    const buddyId = data.buddyAssignments[employeeId]
+    if (
+      !buddyId ||
+      (activeAccountRoleId === 'employee' && activeEmployeeId !== employeeId) ||
+      (activeAccountRoleId === 'buddy' && activeAccountId !== buddyId)
+    ) return false
+
+    sendBuddyMessage({
+      employeeId,
+      buddyId,
+      senderId: activeAccountRoleId === 'employee' ? activeEmployeeId : activeAccountId,
+      senderRole: activeAccountRoleId,
+      senderName: activeAccountName,
+      body,
+    })
+    return true
+  }, [activeAccountId, activeAccountName, activeAccountRoleId, activeEmployeeId, data.buddyAssignments, sendBuddyMessage])
+  const markBuddyMessagesReadForUser = useCallback((employeeId, buddyId) => {
+    if (
+      !activeAccountRoleId ||
+      !['employee', 'buddy'].includes(activeAccountRoleId) ||
+      data.buddyAssignments[employeeId] !== buddyId ||
+      (activeAccountRoleId === 'employee' && activeEmployeeId !== employeeId) ||
+      (activeAccountRoleId === 'buddy' && activeAccountId !== buddyId)
+    ) return
+
+    markBuddyMessagesRead({
+      employeeId,
+      buddyId,
+      readerId: activeAccountRoleId === 'employee' ? activeEmployeeId : activeAccountId,
+      readerRole: activeAccountRoleId,
+    })
+  }, [activeAccountId, activeAccountRoleId, activeEmployeeId, data.buddyAssignments, markBuddyMessagesRead])
 
   function activateAccount(nextAccount, rememberMe) {
     const roleTemplate = roles.find((item) => item.id === nextAccount.roleId)
@@ -408,6 +447,8 @@ export default function AppRoutes() {
           assignEquipment={assignEquipment}
           saveHodFeedback={saveHodFeedback}
           saveEmployeeMessage={saveEmployeeMessage}
+          sendBuddyMessage={sendBuddyMessageForUser}
+          markBuddyMessagesRead={markBuddyMessagesReadForUser}
           markEmployeeMessageRead={markEmployeeMessageRead}
           saveEmployeeMessageResponse={saveEmployeeMessageResponse}
           markEmployeeResponseRead={markEmployeeResponseRead}
@@ -459,6 +500,8 @@ function Workspace({
   saveEmployeeMessageResponse,
   markEmployeeResponseRead,
   submitEmployeeMessage,
+  sendBuddyMessage,
+  markBuddyMessagesRead,
   saveHodApproval,
   markTourSeen,
   onSwitchAccount,
@@ -503,6 +546,25 @@ function Workspace({
   const managerReviews = role.id === 'buddy' || role.id === 'employee'
     ? data.managerReviews.filter((item) => visibleEmployeeIds.includes(item.employeeId))
     : data.managerReviews
+  const visibleBuddyMessages = (data.buddyMessages || []).filter((item) =>
+    role.id === 'employee'
+      ? item.employeeId === user.employeeId && item.buddyId === data.buddyAssignments[user.employeeId]
+      : role.id === 'buddy' &&
+        assignedEmployeeIds.includes(item.employeeId) &&
+        item.buddyId === user.id &&
+        data.buddyAssignments[item.employeeId] === user.id,
+  )
+  const buddyMessageEmployees = accounts.filter((item) =>
+    item.roleId === 'employee' &&
+    (role.id === 'employee' ? item.employeeId === user.employeeId : assignedEmployeeIds.includes(item.employeeId)),
+  )
+  const assignedBuddy = role.id === 'employee'
+    ? accounts.find((item) => item.roleId === 'buddy' && item.id === data.buddyAssignments[user.employeeId]) || null
+    : null
+  const buddyMessageReaderId = role.id === 'employee' ? user.employeeId : role.id === 'buddy' ? user.id : ''
+  const unreadBuddyMessages = visibleBuddyMessages.filter((item) =>
+    item.senderId !== buddyMessageReaderId && !item.readAt,
+  ).length
 
   if (!isAllowed) return <Navigate to={`/app/${roleNavigation[role.id][0].page}`} replace />
   if (page === 'onboarding-calendar') return <Navigate to="/app/onboarding-journey" replace />
@@ -564,6 +626,7 @@ function Workspace({
     unreadHodResponses={role.id === 'employee'
       ? (data.employeeMessages || []).filter((item) => item.employeeId === user.employeeId && item.response && !item.employeeResponseRead).length
       : 0}
+    unreadBuddyMessages={unreadBuddyMessages}
     onMarkTourSeen={() => markTourSeen(user.id)}
     page={canonicalPage}
     onPageChange={(nextPage) => navigate(`/app/${nextPage}`)}
@@ -579,6 +642,8 @@ function Workspace({
         assignedBuddyId={data.buddyAssignments[user.employeeId] || ''}
         availableBuddies={accounts.filter((item) => item.roleId === 'buddy')}
         guidedTourSeen={data.guidedToursSeen.includes(user.id)}
+        onMessageBuddy={() => navigate('/app/buddy-messages')}
+        unreadBuddyMessages={unreadBuddyMessages}
         onAssignBuddy={(buddyId) => updateBuddyAssignment(user.employeeId, buddyId, {
           name: user.name,
           department: user.department,
@@ -618,6 +683,11 @@ function Workspace({
         hodFeedback={data.hodFeedback || []}
         hodApprovals={data.hodApprovals || []}
         employeeMessages={data.employeeMessages || []}
+        buddyMessages={visibleBuddyMessages}
+        buddyMessageEmployees={buddyMessageEmployees}
+        assignedBuddy={assignedBuddy}
+        onSendBuddyMessage={sendBuddyMessage}
+        onMarkBuddyMessagesRead={markBuddyMessagesRead}
         onSubmitEmployeeMessage={submitEmployeeMessage}
         buddyNotifications={data.buddyNotifications || []}
         onMarkEmployeeMessageRead={markEmployeeMessageRead}

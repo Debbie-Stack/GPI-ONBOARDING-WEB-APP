@@ -98,6 +98,8 @@ export default function OnboardingCalendarPage({
   assignedBuddyId = '',
   availableBuddies = [],
   onAssignBuddy,
+  onMessageBuddy,
+  unreadBuddyMessages = 0,
   checkinSubmissions = [],
   checkinDrafts = {},
   onSaveCheckinDraft,
@@ -111,7 +113,6 @@ export default function OnboardingCalendarPage({
   const [selectedDay, setSelectedDay] = useState(currentDay)
   const [selectedWeek, setSelectedWeek] = useState(Math.ceil(currentDay / 7))
   const [celebrationDay, setCelebrationDay] = useState(null)
-  const [buddyNotice, setBuddyNotice] = useState('')
   const progressRef = useRef(null)
   const progress = useMemo(() => getOnboardingProgress(tasks), [tasks])
   const selectedTasks = useMemo(() => tasks.filter((task) => task.onboardingDay === selectedDay), [tasks, selectedDay])
@@ -347,7 +348,8 @@ export default function OnboardingCalendarPage({
           assignedBuddy={assignedBuddy}
           buddies={buddies}
           onAssign={onAssignBuddy}
-          onContact={(buddy) => setBuddyNotice(`Your message to ${buddy.name} is ready.`)}
+          onMessageBuddy={onMessageBuddy}
+          unreadMessages={unreadBuddyMessages}
         /> : <section className="buddy-tour-placeholder"><strong>Assign your Buddy after the introductory tour</strong><p>Complete or dismiss the welcome guide to choose a registered Buddy.</p></section>}
         <WeeklyCheckin
           submissions={checkinSubmissions}
@@ -359,7 +361,6 @@ export default function OnboardingCalendarPage({
           hodFeedback={hodFeedback}
         />
       </div>
-      {buddyNotice && <p className="employee-inline-notice" role="status">{buddyNotice}</p>}
 
       <p className="journey-demo-footnote"><Sparkles size={13} /> Progress and task updates are saved in this browser.</p>
 

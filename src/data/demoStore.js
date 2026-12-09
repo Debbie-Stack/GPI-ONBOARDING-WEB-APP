@@ -1,13 +1,14 @@
 
 export const DEMO_DATA_STORAGE_KEY = 'gpi-onboarding-demo-data'
-export const DEMO_DATA_SCHEMA_VERSION = 10
+export const DEMO_DATA_SCHEMA_VERSION = 11
 const LEGACY_DEMO_DATA_SCHEMA_VERSION = 3
 const ROLE_ACCESS_DEMO_DATA_SCHEMA_VERSION = 4
 const BUDDY_ASSIGNMENT_DEMO_DATA_SCHEMA_VERSION = 5
 const PROVISIONING_HISTORY_BASE_SCHEMA_VERSION = 6
 const PROVISIONING_HISTORY_DEMO_DATA_SCHEMA_VERSION = 7
 const BUDDY_NOTIFICATION_DEMO_DATA_SCHEMA_VERSION = 8
-const PREVIOUS_DEMO_DATA_SCHEMA_VERSION = 9
+const EMPLOYEE_CELEBRATION_DEMO_DATA_SCHEMA_VERSION = 9
+const PREVIOUS_DEMO_DATA_SCHEMA_VERSION = 10
 const SESSION_STORAGE_KEY = 'gpi-onboarding-demo-session'
 const SESSION_SCHEMA_VERSION = 1
 
@@ -31,6 +32,7 @@ export function createDefaultDemoData() {
     guidedToursSeen: [],
     buddyNotifications: [],
     employeeMessages: [],
+    buddyMessages: [],
   }
 }
 
@@ -46,6 +48,7 @@ function isValidDemoData(value) {
     PROVISIONING_HISTORY_BASE_SCHEMA_VERSION,
     PROVISIONING_HISTORY_DEMO_DATA_SCHEMA_VERSION,
     BUDDY_NOTIFICATION_DEMO_DATA_SCHEMA_VERSION,
+    EMPLOYEE_CELEBRATION_DEMO_DATA_SCHEMA_VERSION,
     PREVIOUS_DEMO_DATA_SCHEMA_VERSION,
   ].includes(value?.schemaVersion)
   const isLegacySchema = isLegacyBuddySchema || isRoleAccessSchema || isBuddyAssignmentSchema || isExistingWorkflowSchema
@@ -128,6 +131,19 @@ function isValidDemoData(value) {
         Array.isArray(value.hodApprovals) &&
         value.hodApprovals.every((item) => item && typeof item.id === 'string' && typeof item.employeeId === 'string')
       : true) &&
+    (value.schemaVersion !== DEMO_DATA_SCHEMA_VERSION || (
+      Array.isArray(value.buddyMessages) &&
+      value.buddyMessages.every((item) => item &&
+        typeof item.id === 'string' &&
+        typeof item.employeeId === 'string' &&
+        typeof item.buddyId === 'string' &&
+        typeof item.senderId === 'string' &&
+        ['employee', 'buddy'].includes(item.senderRole) &&
+        typeof item.senderName === 'string' &&
+        typeof item.body === 'string' &&
+        typeof item.sentAt === 'string' &&
+        (item.readAt === null || typeof item.readAt === 'string'))
+    )) &&
     (value.schemaVersion === DEMO_DATA_SCHEMA_VERSION || isExistingWorkflowSchema
       ? !Object.hasOwn(value, 'hrReadiness')
       : value.hrReadiness &&
@@ -165,7 +181,16 @@ function migrateLegacyDemoData(value) {
     return {
       ...value,
       schemaVersion: DEMO_DATA_SCHEMA_VERSION,
+      buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
+    }
+  }
+
+  if (value.schemaVersion === EMPLOYEE_CELEBRATION_DEMO_DATA_SCHEMA_VERSION) {
+    return {
+      ...value,
+      schemaVersion: DEMO_DATA_SCHEMA_VERSION,
       employeeCelebratedDays: {},
+      buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
     }
   }
 
@@ -180,6 +205,7 @@ function migrateLegacyDemoData(value) {
       hodApprovals: Array.isArray(value.hodApprovals) ? value.hodApprovals : [],
       buddyNotifications: Array.isArray(value.buddyNotifications) ? value.buddyNotifications : [],
       employeeMessages: Array.isArray(value.employeeMessages) ? value.employeeMessages : [],
+      buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
     }
   }
   const legacyBuddyAssignments = value.schemaVersion === LEGACY_DEMO_DATA_SCHEMA_VERSION
@@ -207,6 +233,7 @@ function migrateLegacyDemoData(value) {
     hodFeedback: [],
     hodApprovals: [],
     guidedToursSeen: value.guidedToursSeen.filter((userId) => typeof userId === 'string' && Boolean(userId)),
+    buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
   }
 }
 
@@ -281,6 +308,9 @@ export function loadDemoData() {
           : [],
         buddyNotifications: Array.isArray(data.buddyNotifications)
           ? data.buddyNotifications.filter((item) => !seededEmployeeIds.has(item.employeeId))
+          : [],
+        buddyMessages: Array.isArray(data.buddyMessages)
+          ? data.buddyMessages.filter((item) => !seededEmployeeIds.has(item.employeeId))
           : [],
       }
     }

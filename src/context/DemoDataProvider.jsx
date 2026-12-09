@@ -213,6 +213,85 @@ export function DemoDataProvider({ children }) {
     })
   }, [])
 
+  const sendBuddyMessage = useCallback((message) => {
+    const { employeeId, buddyId, senderId, senderRole, senderName } = message
+    const body = typeof message.body === 'string' ? message.body.trim() : ''
+    if (
+      !employeeId ||
+      !buddyId ||
+      !senderId ||
+      !senderName?.trim() ||
+      !body ||
+      !['employee', 'buddy'].includes(senderRole) ||
+      senderId !== (senderRole === 'employee' ? employeeId : buddyId)
+    ) {
+      console.warn('Rejected an invalid Buddy message.')
+      return
+    }
+
+    const sentAt = new Date().toISOString()
+    const messageId = `buddy-message-${employeeId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    setData((current) => {
+      if (current.buddyAssignments[employeeId] !== buddyId) {
+        console.warn('Rejected a Buddy message for an unassigned conversation.')
+        return current
+      }
+      return {
+        ...current,
+        buddyMessages: [...(current.buddyMessages || []), {
+          id: messageId,
+          employeeId,
+          buddyId,
+          senderId,
+          senderRole,
+          senderName: senderName.trim(),
+          body,
+          sentAt,
+          readAt: null,
+        }],
+      }
+    })
+  }, [])
+
+  const markBuddyMessagesRead = useCallback(({ employeeId, buddyId, readerId, readerRole }) => {
+    const isParticipant = (
+      (readerRole === 'employee' && readerId === employeeId) ||
+      (readerRole === 'buddy' && readerId === buddyId)
+    )
+    if (!employeeId || !buddyId || !readerId || !isParticipant) {
+      console.warn('Rejected an invalid Buddy conversation read request.')
+      return
+    }
+
+    setData((current) => {
+      if (current.buddyAssignments[employeeId] !== buddyId) {
+        console.warn('Rejected a read request for an unassigned Buddy conversation.')
+        return current
+      }
+      const buddyMessages = current.buddyMessages || []
+      const hasUnreadMessages = buddyMessages.some((item) =>
+        item.employeeId === employeeId &&
+        item.buddyId === buddyId &&
+        item.senderId !== readerId &&
+        !item.readAt,
+      )
+      if (!hasUnreadMessages) return current
+
+      const readAt = new Date().toISOString()
+      return {
+        ...current,
+        buddyMessages: buddyMessages.map((item) =>
+          item.employeeId === employeeId &&
+          item.buddyId === buddyId &&
+          item.senderId !== readerId &&
+          !item.readAt
+            ? { ...item, readAt }
+            : item,
+        ),
+      }
+    })
+  }, [])
+
   const markEmployeeMessageRead = useCallback((messageId) => {
     setData((current) => ({
       ...current,
@@ -378,6 +457,8 @@ export function DemoDataProvider({ children }) {
     assignEquipment,
     saveHodFeedback,
     saveEmployeeMessage,
+    sendBuddyMessage,
+    markBuddyMessagesRead,
     markEmployeeMessageRead,
     saveEmployeeMessageResponse,
     markEmployeeResponseRead,
@@ -403,6 +484,8 @@ export function DemoDataProvider({ children }) {
     assignEquipment,
     saveHodFeedback,
     saveEmployeeMessage,
+    sendBuddyMessage,
+    markBuddyMessagesRead,
     markEmployeeMessageRead,
     saveEmployeeMessageResponse,
     markEmployeeResponseRead,
