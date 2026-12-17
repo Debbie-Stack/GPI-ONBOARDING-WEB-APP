@@ -3,6 +3,8 @@ import { DEMO_EMPLOYEE_ID } from '../data/demoUsers'
 import { createDefaultDemoData, loadDemoData, saveDemoData } from '../data/demoStore'
 import DemoDataContext from './DemoDataContext'
 
+const ID_CARD_STATUSES = ['ID in Progress', 'Almost Ready', 'ID Ready', 'Assigned ID']
+
 export function DemoDataProvider({ children }) {
   const [loaded] = useState(loadDemoData)
   const [data, setData] = useState(loaded.data)
@@ -414,9 +416,95 @@ export function DemoDataProvider({ children }) {
   const saveHandover = useCallback((handover) => {
     setData((current) => {
       if (current.handovers.some((record) => record.employeeId === handover.employeeId)) return current
+      const handedOverAt = handover.handedOverAt || new Date().toISOString()
+      const handoverId = handover.id || `handover-${handover.employeeId}-${Date.now()}`
+      const idCardExists = [...(current.idCards || []), ...(current.idCardHistory || [])]
+        .some((record) => record.employeeId === handover.employeeId)
+      const idCard = idCardExists ? null : {
+        id: `id-card-${handover.employeeId}`,
+        employeeId: handover.employeeId,
+        employeeName: handover.employeeName || '',
+        employeeDepartment: handover.employeeDepartment || '',
+        designation: handover.employeeJobTitle || '',
+        employeeEmail: handover.employeeEmail || '',
+        handoverId,
+        handedOverAt,
+        status: ID_CARD_STATUSES[0],
+        informationVerified: false,
+        photographAvailable: false,
+        reviewRequired: false,
+        createdAt: handedOverAt,
+        updatedAt: handedOverAt,
+        assignedAt: null,
+        history: [{
+          action: 'ID card record created after HR handover',
+          changedAt: handedOverAt,
+          changedByUserId: handover.hrUserId || null,
+          changedByName: handover.hrName || null,
+        }],
+      }
       return {
         ...current,
-        handovers: [...current.handovers, { ...handover, acknowledged: false }],
+        handovers: [...current.handovers, { ...handover, id: handoverId, handedOverAt, acknowledged: false }],
+        idCards: idCard ? [...(current.idCards || []), idCard] : current.idCards || [],
+      }
+    })
+  }, [])
+
+  const updateIdCard = useCallback((employeeId, patch, actor) => {
+    setData((current) => {
+      const activeRecord = (current.idCards || []).find((record) => record.employeeId === employeeId)
+      const archivedRecord = (current.idCardHistory || []).find((record) => record.employeeId === employeeId)
+      const record = activeRecord || archivedRecord
+      if (!record) return current
+
+      const changedAt = new Date().toISOString()
+      const changedFields = Object.keys(patch).filter((key) => record[key] !== patch[key])
+      const acknowledgingHandoverReview = patch.reviewRequired === false &&
+        record.reviewedHandoverId !== record.handoverId
+      if (changedFields.length === 0 && !acknowledgingHandoverReview) return current
+      const updatedRecord = {
+        ...record,
+        ...patch,
+        updatedAt: changedAt,
+        ...(patch.reviewRequired === false ? {
+          reviewedAt: changedAt,
+          reviewedByUserId: actor?.id || null,
+          reviewedByName: actor?.name || null,
+          reviewedHandoverId: record.handoverId,
+        } : {}),
+        history: [...record.history, {
+          action: patch.reviewRequired === false
+            ? 'Handover review acknowledged'
+            : changedFields.includes('status')
+              ? `Status changed to ${patch.status}`
+              : changedFields.map((field) => field === 'informationVerified'
+                ? 'Employee information verification updated'
+                : 'Photograph availability updated').join('; '),
+          changedAt,
+          changedByUserId: actor?.id || null,
+          changedByName: actor?.name || null,
+        }],
+      }
+
+      if (patch.status === 'Assigned ID') {
+        updatedRecord.assignedAt = changedAt
+        return {
+          ...current,
+          idCards: (current.idCards || []).filter((item) => item.employeeId !== employeeId),
+          idCardHistory: [...(current.idCardHistory || []).filter((item) => item.employeeId !== employeeId), updatedRecord],
+        }
+      }
+
+      if (activeRecord) {
+        return {
+          ...current,
+          idCards: current.idCards.map((item) => item.employeeId === employeeId ? updatedRecord : item),
+        }
+      }
+      return {
+        ...current,
+        idCardHistory: current.idCardHistory.map((item) => item.employeeId === employeeId ? updatedRecord : item),
       }
     })
   }, [])
@@ -469,6 +557,7 @@ export function DemoDataProvider({ children }) {
     saveBuddyObservation,
     saveManagerReview,
     saveHandover,
+    updateIdCard,
     acknowledgeHandover,
     markTourSeen,
     resetDemoData,
@@ -496,6 +585,7 @@ export function DemoDataProvider({ children }) {
     saveBuddyObservation,
     saveManagerReview,
     saveHandover,
+    updateIdCard,
     acknowledgeHandover,
     markTourSeen,
     resetDemoData,

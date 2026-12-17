@@ -52,7 +52,7 @@ export default function AppRoutes() {
   const [sessionWarning, setSessionWarning] = useState('')
   const [logoutOpen, setLogoutOpen] = useState(false)
   const navigate = useNavigate()
-  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, sendBuddyMessage, markBuddyMessagesRead, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, acknowledgeHandover: persistHandoverAcknowledgement, markTourSeen, resetDemoData } = useDemoData()
+  const { data, storageWarning, updateJourneyTasks, updateEmployeeCelebratedDays, updateBuddyAssignment, updateProvisioning, addProvisioning, clearProvisioning, assignEquipment, saveHodFeedback, saveEmployeeMessage, sendBuddyMessage, markBuddyMessagesRead, markEmployeeMessageRead, saveEmployeeMessageResponse, markEmployeeResponseRead, saveHodApproval, saveCheckinDraft, submitCheckin, updateCheckinReview, saveBuddyObservation, saveManagerReview, saveHandover: persistHandover, updateIdCard: persistIdCardUpdate, acknowledgeHandover: persistHandoverAcknowledgement, markTourSeen, resetDemoData } = useDemoData()
   useEffect(() => {
     let active = true
     try {
@@ -328,11 +328,88 @@ export default function AppRoutes() {
       employeeName: employee.name,
       employeeDepartment: employee.department,
       employeeJobTitle: employee.jobTitle,
+      employeeEmail: employee.email,
+      employeeAccountId: employee.id,
       hodName: hod.name,
       hrName: user.name,
       hrEmail: user.email,
       acknowledged: false,
     })
+    return ''
+  }
+
+  function updateIdCard(employeeId, patch) {
+    if (role?.id !== 'it' || !user) return 'Only Admin / IT can update ID card processing.'
+    const record = [...(data.idCards || []), ...(data.idCardHistory || [])]
+      .find((item) => item.employeeId === employeeId)
+    if (!record) return 'This employee does not have an ID card processing record.'
+    const allowedFields = ['informationVerified', 'photographAvailable', 'status', 'reviewRequired']
+    if (!patch || Object.keys(patch).some((field) => !allowedFields.includes(field))) {
+      return 'The requested ID card update is not valid.'
+    }
+    if (['informationVerified', 'photographAvailable', 'reviewRequired'].some((field) =>
+      Object.prototype.hasOwnProperty.call(patch, field) && typeof patch[field] !== 'boolean',
+    )) {
+      return 'ID card verification values must be confirmed or unconfirmed.'
+    }
+    const statuses = ['ID in Progress', 'Almost Ready', 'ID Ready', 'Assigned ID']
+    if (Object.prototype.hasOwnProperty.call(patch, 'status') && !statuses.includes(patch.status)) {
+      return 'Select a valid ID card processing status.'
+    }
+
+    if (patch.reviewRequired === false) {
+      const activeHandoverExists = data.handovers.some((handover) =>
+        handover.id === record.handoverId &&
+        handover.employeeId === record.employeeId &&
+        handover.status === 'HR Approved & Handed Over',
+      )
+      const reviewRequired = record.reviewRequired ||
+        (!activeHandoverExists && record.reviewedHandoverId !== record.handoverId)
+      if (!reviewRequired) return 'This ID card record does not need a handover review.'
+      persistIdCardUpdate(employeeId, patch, { id: user.id, name: user.name })
+      return ''
+    }
+
+    const requiredInformation = [
+      record.employeeName,
+      record.employeeId,
+      record.employeeDepartment,
+      record.designation,
+    ].every((value) => typeof value === 'string' && value.trim())
+    if (Object.prototype.hasOwnProperty.call(patch, 'informationVerified') ||
+      Object.prototype.hasOwnProperty.call(patch, 'photographAvailable')) {
+      if (record.status === 'ID Ready' || record.status === 'Assigned ID') {
+        return 'Verification is locked after the ID is marked ready.'
+      }
+      if (Object.prototype.hasOwnProperty.call(patch, 'informationVerified') &&
+        record.status === 'Almost Ready' && patch.informationVerified !== true) {
+        return 'Employee information verification cannot be removed after the ID reaches Almost Ready.'
+      }
+      if (patch.informationVerified === true && !requiredInformation) {
+        return 'Complete the required employee identity details before verifying them.'
+      }
+    }
+
+    if (patch.status) {
+      const currentIndex = statuses.indexOf(record.status)
+      const nextIndex = statuses.indexOf(patch.status)
+      if (nextIndex !== currentIndex + 1) {
+        return 'ID card statuses must move forward one step at a time.'
+      }
+      const informationVerified = patch.informationVerified ?? record.informationVerified
+      const photographAvailable = patch.photographAvailable ?? record.photographAvailable
+      if (patch.status === 'Almost Ready' && (!requiredInformation || !informationVerified)) {
+        return 'Verify all required employee information before moving the ID to Almost Ready.'
+      }
+      if (patch.status === 'ID Ready' && (!requiredInformation || !informationVerified || !photographAvailable)) {
+        return 'Verify the employee information and confirm a photograph is available before marking the ID Ready.'
+      }
+      if (patch.status === 'Assigned ID' && record.status !== 'ID Ready') {
+        return 'The ID must be marked ID Ready before it can be assigned.'
+      }
+    }
+
+    persistIdCardUpdate(employeeId, patch, { id: user.id, name: user.name })
     return ''
   }
 
@@ -440,6 +517,7 @@ export default function AppRoutes() {
           saveBuddyObservation={saveBuddyObservation}
           saveManagerReview={saveManagerReview}
           saveHandover={recordHandover}
+          updateIdCard={updateIdCard}
           assignEmployeeHod={assignEmployeeHod}
           acknowledgeHandover={acknowledgeHandover}
           addProvisioning={addProvisioning}
@@ -491,6 +569,7 @@ function Workspace({
   saveBuddyObservation,
   saveManagerReview,
   saveHandover,
+  updateIdCard,
   assignEmployeeHod,
   acknowledgeHandover,
   clearProvisioning,
@@ -668,6 +747,9 @@ function Workspace({
         provisioning={data.provisioning}
         provisioningHistory={data.provisioningHistory || []}
         onUpdateProvisioning={updateProvisioning}
+        idCards={data.idCards || []}
+        idCardHistory={data.idCardHistory || []}
+        onUpdateIdCard={updateIdCard}
         onClearProvisioning={clearProvisioning}
         buddyObservations={buddyObservations}
         onSaveBuddyObservation={saveBuddyObservation}

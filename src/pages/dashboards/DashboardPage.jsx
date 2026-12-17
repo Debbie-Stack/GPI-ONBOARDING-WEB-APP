@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  ArrowRight, ArrowUpRight, CheckCircle2,
+  AlertTriangle, ArrowRight, ArrowUpRight, Camera, Check, CheckCircle2, CreditCard,
   ChevronDown, Clock3, FileText, Laptop, MessageCircle, MoreHorizontal,
   Plus, Search, Send, History, PackageCheck,
 } from 'lucide-react'
@@ -35,7 +35,10 @@ export default function DashboardPage({
   onboardingTasks = [],
   provisioning = [],
   provisioningHistory = [],
+  idCards = [],
+  idCardHistory = [],
   onUpdateProvisioning,
+  onUpdateIdCard,
   onClearProvisioning,
   onAssignEquipment,
   hodFeedback = [],
@@ -108,7 +111,7 @@ export default function DashboardPage({
   }), [connectedPeople, search, statusFilter])
 
   const pageHeading = page === 'overview' ? 'Onboarding overview' :
-    ({ employees: 'People onboarding', approvals: 'Approvals', training: 'Training progress', provisioning: 'Provisioning queue', equipment: 'Equipment readiness', access: 'Access requests', checkins: 'Check-ins', 'weekly-feedback': 'Weekly employee feedback', activity: 'Activity log' }[page] || 'Onboarding overview')
+    ({ employees: 'People onboarding', approvals: 'Approvals', training: 'Training progress', provisioning: 'Provisioning queue', 'id-cards': 'ID Card Processing', equipment: 'Equipment readiness', access: 'Access requests', checkins: 'Check-ins', 'weekly-feedback': 'Weekly employee feedback', activity: 'Activity log' }[page] || 'Onboarding overview')
   const welcomeSubtitle = page === 'overview' ? {
     employee: 'Continue your 90-Day Journey and make today a meaningful step in your GPI experience.',
     hr: 'Keep employee readiness and onboarding support moving forward.',
@@ -177,6 +180,16 @@ export default function DashboardPage({
   }
 
   if (role.id === 'it') {
+    if (page === 'id-cards') {
+      return <ITIdCardProcessingPage
+        role={role}
+        accounts={accounts}
+        handovers={handovers}
+        idCards={idCards}
+        idCardHistory={idCardHistory}
+        onUpdateIdCard={onUpdateIdCard}
+      />
+    }
     return <ITProvisioningQueue
       role={role}
       accounts={accounts}
@@ -787,6 +800,168 @@ function ITProvisioningQueue({ role, accounts, provisioning, provisioningHistory
       {notice && <div className="toast-message"><CheckCircle2 size={17} />{notice}</div>}
     </div>
   )
+}
+
+function ITIdCardProcessingPage({ role, accounts, handovers, idCards, idCardHistory, onUpdateIdCard }) {
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [notice, setNotice] = useState('')
+  const employeeAccounts = accounts.filter((account) => account.roleId === 'employee')
+  const records = [...idCards, ...idCardHistory].map((record) => {
+    const account = employeeAccounts.find((item) => item.employeeId === record.employeeId)
+    const handoverExists = handovers.some((handover) =>
+      handover.id === record.handoverId &&
+      handover.employeeId === record.employeeId &&
+      handover.status === 'HR Approved & Handed Over',
+    )
+    return {
+      ...record,
+      employeeName: account?.name || record.employeeName,
+      employeeDepartment: account?.department || record.employeeDepartment,
+      designation: account?.jobTitle || record.designation,
+      employeeEmail: account?.email || record.employeeEmail,
+      reviewRequired: record.reviewRequired ||
+        (!handoverExists && record.reviewedHandoverId !== record.handoverId),
+    }
+  })
+  const completedCount = records.filter((record) => record.status === 'Assigned ID').length
+  const reviewCount = records.filter((record) => record.reviewRequired).length
+  const visibleRecords = records.filter((record) => {
+    const matchesSearch = `${record.employeeName} ${record.employeeId} ${record.employeeDepartment} ${record.designation}`
+      .toLowerCase().includes(search.trim().toLowerCase())
+    const matchesFilter = filter === 'all' ||
+      filter === 'pending' && record.status !== 'Assigned ID' ||
+      filter === 'completed' && record.status === 'Assigned ID' ||
+      record.status === filter
+    return matchesSearch && matchesFilter
+  })
+  const activeRecords = visibleRecords.filter((record) => record.status !== 'Assigned ID')
+  const completedRecords = visibleRecords.filter((record) => record.status === 'Assigned ID')
+
+  function updateRecord(employeeId, patch, message) {
+    const error = onUpdateIdCard(employeeId, patch)
+    setNotice(error || message)
+  }
+
+  return (
+    <div className="dashboard-page id-card-page">
+      <WelcomeBanner
+        role={role}
+        date={dateLabel}
+        subtitle="Track employee identity card readiness separately from equipment provisioning."
+      />
+      <div className="id-card-summary" aria-label="ID card processing overview">
+        <div><span className="id-summary-icon"><CreditCard size={18} /></span><span>Active processing</span><strong>{idCards.length}</strong></div>
+        <div><span className="id-summary-icon ready"><CheckCircle2 size={18} /></span><span>Assigned IDs</span><strong>{completedCount}</strong></div>
+        <div><span className="id-summary-icon review"><AlertTriangle size={18} /></span><span>Handover reviews</span><strong>{reviewCount}</strong></div>
+      </div>
+      <Panel
+        className="id-card-processing-panel"
+        title="ID Card Processing"
+        subtitle="Records are created automatically after a confirmed HR handover. Verify the employee details and photo availability before production."
+      >
+        <div className="id-card-toolbar">
+          <label className="id-card-search">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search ID cards</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search employee name or ID" />
+          </label>
+          <label className="id-card-filter">
+            <span>Filter</span>
+            <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+              <option value="all">All ID cards</option>
+              <option value="ID in Progress">ID in Progress</option>
+              <option value="Almost Ready">Almost Ready</option>
+              <option value="ID Ready">ID Ready</option>
+              <option value="Assigned ID">Assigned ID</option>
+              <option value="pending">Pending IDs</option>
+              <option value="completed">Completed assignments</option>
+            </select>
+          </label>
+        </div>
+        <section className="id-card-record-section" aria-labelledby="id-card-active-heading">
+          <div className="id-card-section-heading">
+            <div><h3 id="id-card-active-heading">Active ID processing</h3><span>{activeRecords.length} {activeRecords.length === 1 ? 'employee' : 'employees'}</span></div>
+            <span className="id-card-independent-note"><CreditCard size={15} /> Independent of equipment status</span>
+          </div>
+          {activeRecords.length === 0
+            ? <div className="id-card-empty-state"><CreditCard size={28} /><strong>No active ID cards match this view</strong><span>New ID records appear here after HR completes an employee handover.</span></div>
+            : <div className="id-card-record-list">{activeRecords.map((record) => {
+              const identityFields = [
+                ['Full name', record.employeeName],
+                ['Employee ID', record.employeeId],
+                ['Department', record.employeeDepartment],
+                ['Designation', record.designation],
+              ]
+              const missingFields = identityFields.filter(([, value]) => !value?.trim()).map(([label]) => label)
+              const currentStatusIndex = ['ID in Progress', 'Almost Ready', 'ID Ready', 'Assigned ID'].indexOf(record.status)
+              const verificationLocked = currentStatusIndex >= 2
+              return <article className="id-card-record" key={record.id}>
+                <header className="id-card-record-header">
+                  <div className="id-card-employee">
+                    <span className="avatar table-avatar">{getInitials(record.employeeName)}</span>
+                    <div><strong>{record.employeeName || 'Name not recorded'}</strong><span>{record.designation || 'Designation missing'} · {record.employeeDepartment || 'Department missing'}</span><small>{record.employeeEmail || 'Email not recorded'}</small></div>
+                  </div>
+                  <div className="id-card-status-wrap"><StatusBadge>{record.status}</StatusBadge><small>Updated {formatIdCardDate(record.updatedAt)}</small></div>
+                </header>
+                {record.reviewRequired && <div className="id-card-review-alert" role="status"><AlertTriangle size={17} /><div><strong>HR handover needs review</strong><span>The original handover is no longer available. This ID record and its processing history have been preserved.</span></div><button type="button" className="small-outline" onClick={() => updateRecord(record.employeeId, { reviewRequired: false }, 'Handover review marked as reviewed.')}>Mark reviewed</button></div>}
+                <div className="id-card-record-meta">
+                  <div><span>Employee ID</span><strong>{record.employeeId || 'Missing'}</strong></div>
+                  <div><span>Handover date</span><strong>{formatIdCardDate(record.handedOverAt)}</strong></div>
+                  <div><span>ID assigned</span><strong>{record.assignedAt ? formatIdCardDate(record.assignedAt) : 'Not yet assigned'}</strong></div>
+                </div>
+                <div className="id-card-verification">
+                  <div className="id-card-verification-title"><div><strong>Identity information and photograph</strong><span>Only confirm items you have actually verified; no details or photo are supplied by this demo record.</span></div>
+                    <details className="id-card-history-details"><summary><History size={14} /> Processing history</summary><ol>{record.history.map((event, index) => <li key={`${event.changedAt}-${index}`}><strong>{event.action}</strong><span>{formatIdCardDate(event.changedAt)}{event.changedByName ? ` · ${event.changedByName}` : ''}</span></li>)}</ol></details>
+                  </div>
+                  <div className="id-card-checklist">
+                    {identityFields.map(([label, value]) => <div className={`id-card-check-item${value?.trim() ? ' available' : ' missing'}`} key={label}>{value?.trim() ? <Check size={15} /> : <AlertTriangle size={15} />}<span>{label}</span><strong>{value?.trim() || 'Missing'}</strong></div>)}
+                  </div>
+                  {missingFields.length > 0 && <p className="id-card-missing-note">Required details missing: {missingFields.join(', ')}. Production cannot be marked ready.</p>}
+                  <div className="id-card-verification-controls">
+                    <label><input type="checkbox" checked={record.informationVerified} disabled={missingFields.length > 0 || verificationLocked || record.status === 'Almost Ready'} onChange={(event) => updateRecord(record.employeeId, { informationVerified: event.target.checked }, 'Employee information verification updated.')} /><span><strong>Employee information verified</strong><small>Confirm the listed name, ID, department and designation.</small></span></label>
+                    <label><input type="checkbox" checked={record.photographAvailable} disabled={verificationLocked} onChange={(event) => updateRecord(record.employeeId, { photographAvailable: event.target.checked }, 'Photograph availability updated.')} /><span><strong>Photograph available</strong><small>Confirm a current photograph is available for ID production.</small></span><Camera size={18} /></label>
+                  </div>
+                  <div className="id-card-status-action">
+                    <label htmlFor={`id-card-status-${record.employeeId}`}>Processing status</label>
+                    <select id={`id-card-status-${record.employeeId}`} value={record.status} onChange={(event) => updateRecord(record.employeeId, { status: event.target.value }, `ID card moved to ${event.target.value}.`)}>
+                      {['ID in Progress', 'Almost Ready', 'ID Ready', 'Assigned ID'].map((status, index) => {
+                        const nextOnly = index > currentStatusIndex + 1
+                        const cannotVerifyDetails = status === 'Almost Ready' && (!record.informationVerified || missingFields.length > 0)
+                        const cannotProduce = status === 'ID Ready' && (!record.informationVerified || !record.photographAvailable || missingFields.length > 0)
+                        const cannotAssign = status === 'Assigned ID' && record.status !== 'ID Ready'
+                        return <option key={status} value={status} disabled={index < currentStatusIndex || nextOnly || cannotVerifyDetails || cannotProduce || cannotAssign}>{status}</option>
+                      })}
+                    </select>
+                    {record.status === 'Almost Ready' && !record.photographAvailable && <small className="id-card-status-hint">Confirm that a photograph is available before marking ID Ready.</small>}
+                  </div>
+                </div>
+              </article>
+            })}</div>}
+        </section>
+        <section className="id-card-record-section id-card-completed-section" aria-labelledby="id-card-completed-heading">
+          <div className="id-card-section-heading"><div><h3 id="id-card-completed-heading">Completed ID history</h3><span>{completedRecords.length} assigned {completedRecords.length === 1 ? 'ID' : 'IDs'}</span></div></div>
+          {completedRecords.length === 0
+            ? <div className="id-card-history-empty"><History size={20} /><span>Assigned ID cards and their processing history will be retained here.</span></div>
+            : <div className="id-card-completed-list">{completedRecords.map((record) => <article className="id-card-completed-record" key={record.id}>
+              <div className="id-card-completed-name"><span className="avatar table-avatar">{getInitials(record.employeeName)}</span><div><strong>{record.employeeName}</strong><span>{record.designation} · {record.employeeDepartment}</span></div></div>
+              <StatusBadge>{record.status}</StatusBadge>
+              <div><span>Assigned</span><strong>{formatIdCardDate(record.assignedAt)}</strong></div>
+              <details className="id-card-history-details"><summary><History size={14} /> View history</summary><ol>{record.history.map((event, index) => <li key={`${event.changedAt}-${index}`}><strong>{event.action}</strong><span>{formatIdCardDate(event.changedAt)}{event.changedByName ? ` · ${event.changedByName}` : ''}</span></li>)}</ol></details>
+              {record.reviewRequired && <span className="id-card-review-pill"><AlertTriangle size={14} /> Review needed <button type="button" onClick={() => updateRecord(record.employeeId, { reviewRequired: false }, 'Handover review marked as reviewed.')}>Mark reviewed</button></span>}
+            </article>)}</div>}
+        </section>
+      </Panel>
+      {notice && <div className="toast-message" role="status"><CheckCircle2 size={17} />{notice}</div>}
+    </div>
+  )
+}
+
+function formatIdCardDate(value) {
+  if (!value) return 'Not recorded'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Not recorded'
+  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
 function MetricsGrid({ role, journeyProgress, feedbackSubmissions, provisioning, managerReviews, buddyObservations }) {

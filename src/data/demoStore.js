@@ -1,6 +1,6 @@
 
 export const DEMO_DATA_STORAGE_KEY = 'gpi-onboarding-demo-data'
-export const DEMO_DATA_SCHEMA_VERSION = 11
+export const DEMO_DATA_SCHEMA_VERSION = 12
 const LEGACY_DEMO_DATA_SCHEMA_VERSION = 3
 const ROLE_ACCESS_DEMO_DATA_SCHEMA_VERSION = 4
 const BUDDY_ASSIGNMENT_DEMO_DATA_SCHEMA_VERSION = 5
@@ -9,6 +9,7 @@ const PROVISIONING_HISTORY_DEMO_DATA_SCHEMA_VERSION = 7
 const BUDDY_NOTIFICATION_DEMO_DATA_SCHEMA_VERSION = 8
 const EMPLOYEE_CELEBRATION_DEMO_DATA_SCHEMA_VERSION = 9
 const PREVIOUS_DEMO_DATA_SCHEMA_VERSION = 10
+const PREVIOUS_ID_CARD_SCHEMA_VERSION = 11
 const SESSION_STORAGE_KEY = 'gpi-onboarding-demo-session'
 const SESSION_SCHEMA_VERSION = 1
 
@@ -25,6 +26,8 @@ export function createDefaultDemoData() {
     checkinDrafts: {},
     provisioning: [],
     provisioningHistory: [],
+    idCards: [],
+    idCardHistory: [],
     hodFeedback: [],
     hodApprovals: [],
     buddyObservations: [],
@@ -50,10 +53,38 @@ function isValidDemoData(value) {
     BUDDY_NOTIFICATION_DEMO_DATA_SCHEMA_VERSION,
     EMPLOYEE_CELEBRATION_DEMO_DATA_SCHEMA_VERSION,
     PREVIOUS_DEMO_DATA_SCHEMA_VERSION,
+    PREVIOUS_ID_CARD_SCHEMA_VERSION,
   ].includes(value?.schemaVersion)
   const isLegacySchema = isLegacyBuddySchema || isRoleAccessSchema || isBuddyAssignmentSchema || isExistingWorkflowSchema
   const taskStatuses = ['Not Started', 'In Progress', 'Completed', 'Overdue', 'Pending Review']
   const readinessStatuses = ['Pending', 'In progress', 'Ready']
+  const idCardStatuses = ['ID in Progress', 'Almost Ready', 'ID Ready', 'Assigned ID']
+  const isValidIdCardRecord = (record) => Boolean(
+    record &&
+    typeof record.id === 'string' &&
+    typeof record.employeeId === 'string' &&
+    typeof record.employeeName === 'string' &&
+    typeof record.employeeDepartment === 'string' &&
+    typeof record.designation === 'string' &&
+    typeof record.employeeEmail === 'string' &&
+    typeof record.handoverId === 'string' &&
+    typeof record.handedOverAt === 'string' &&
+    idCardStatuses.includes(record.status) &&
+    typeof record.informationVerified === 'boolean' &&
+    typeof record.photographAvailable === 'boolean' &&
+    typeof record.reviewRequired === 'boolean' &&
+    typeof record.createdAt === 'string' &&
+    typeof record.updatedAt === 'string' &&
+    (record.assignedAt === null || typeof record.assignedAt === 'string') &&
+    ['reviewedAt', 'reviewedByUserId', 'reviewedByName', 'reviewedHandoverId']
+      .every((key) => record[key] === undefined || typeof record[key] === 'string') &&
+    Array.isArray(record.history) &&
+    record.history.every((event) => event &&
+      typeof event.action === 'string' &&
+      typeof event.changedAt === 'string' &&
+      (event.changedByUserId === null || typeof event.changedByUserId === 'string') &&
+      (event.changedByName === null || typeof event.changedByName === 'string'))
+  )
   const reviewIsValid = (review) => Boolean(
     review &&
     typeof review.acknowledged === 'boolean' &&
@@ -118,6 +149,14 @@ function isValidDemoData(value) {
       readinessStatuses.includes(item.laptopStatus) &&
       readinessStatuses.includes(item.emailStatus) &&
       readinessStatuses.includes(item.accessStatus)) &&
+    (value.schemaVersion !== DEMO_DATA_SCHEMA_VERSION || (
+      Array.isArray(value.idCards) &&
+      value.idCards.every(isValidIdCardRecord) &&
+      Array.isArray(value.idCardHistory) &&
+      value.idCardHistory.every(isValidIdCardRecord) &&
+      new Set([...value.idCards, ...value.idCardHistory].map((record) => record.employeeId)).size ===
+        value.idCards.length + value.idCardHistory.length
+    )) &&
     (value.schemaVersion === DEMO_DATA_SCHEMA_VERSION || value.schemaVersion === PROVISIONING_HISTORY_DEMO_DATA_SCHEMA_VERSION
       ? Array.isArray(value.provisioningHistory) &&
         value.provisioningHistory.every((item) => item &&
@@ -166,10 +205,10 @@ function isValidDemoData(value) {
         typeof record.employeeId === 'string' &&
         (record.hodId === null || typeof record.hodId === 'string') &&
         typeof record.hrUserId === 'string' &&
-        record.status === 'HR Approved & Handed Over' &&
+        ['HR Approved & Handed Over', 'Cancelled', 'Reversed'].includes(record.status) &&
         typeof record.handedOverAt === 'string' &&
         (record.acknowledged === undefined || typeof record.acknowledged === 'boolean') &&
-        ['id', 'employeeName', 'employeeDepartment', 'employeeJobTitle', 'hodName', 'hrName', 'hrEmail', 'acknowledgedAt', 'acknowledgedByHodId']
+        ['id', 'employeeName', 'employeeDepartment', 'employeeJobTitle', 'employeeEmail', 'employeeAccountId', 'hodName', 'hrName', 'hrEmail', 'acknowledgedAt', 'acknowledgedByHodId']
           .every((key) => record[key] === undefined || typeof record[key] === 'string')) &&
       new Set(value.handovers.map((record) => record.employeeId)).size === value.handovers.length
     ))
@@ -182,6 +221,17 @@ function migrateLegacyDemoData(value) {
       ...value,
       schemaVersion: DEMO_DATA_SCHEMA_VERSION,
       buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
+      idCards: [],
+      idCardHistory: [],
+    }
+  }
+
+  if (value.schemaVersion === PREVIOUS_ID_CARD_SCHEMA_VERSION) {
+    return {
+      ...value,
+      schemaVersion: DEMO_DATA_SCHEMA_VERSION,
+      idCards: [],
+      idCardHistory: [],
     }
   }
 
@@ -191,6 +241,8 @@ function migrateLegacyDemoData(value) {
       schemaVersion: DEMO_DATA_SCHEMA_VERSION,
       employeeCelebratedDays: {},
       buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
+      idCards: [],
+      idCardHistory: [],
     }
   }
 
@@ -206,6 +258,8 @@ function migrateLegacyDemoData(value) {
       buddyNotifications: Array.isArray(value.buddyNotifications) ? value.buddyNotifications : [],
       employeeMessages: Array.isArray(value.employeeMessages) ? value.employeeMessages : [],
       buddyMessages: Array.isArray(value.buddyMessages) ? value.buddyMessages : [],
+      idCards: [],
+      idCardHistory: [],
     }
   }
   const legacyBuddyAssignments = value.schemaVersion === LEGACY_DEMO_DATA_SCHEMA_VERSION
@@ -230,6 +284,8 @@ function migrateLegacyDemoData(value) {
     employeeCelebratedDays: {},
     handovers: [],
     provisioningHistory: [],
+    idCards: [],
+    idCardHistory: [],
     hodFeedback: [],
     hodApprovals: [],
     guidedToursSeen: value.guidedToursSeen.filter((userId) => typeof userId === 'string' && Boolean(userId)),
@@ -284,6 +340,12 @@ export function loadDemoData() {
           : [],
         provisioningHistory: Array.isArray(data.provisioningHistory)
           ? data.provisioningHistory.filter((item) => !seededEmployeeIds.has(item.employeeId))
+          : [],
+        idCards: Array.isArray(data.idCards)
+          ? data.idCards.filter((item) => !seededEmployeeIds.has(item.employeeId))
+          : [],
+        idCardHistory: Array.isArray(data.idCardHistory)
+          ? data.idCardHistory.filter((item) => !seededEmployeeIds.has(item.employeeId))
           : [],
         buddyAssignments: Object.fromEntries(
           Object.entries(data.buddyAssignments || {}).filter(([employeeId]) => !seededEmployeeIds.has(employeeId)),

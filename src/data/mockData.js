@@ -1,5 +1,5 @@
 import {
-  Activity, BriefcaseBusiness, CalendarDays, CheckSquare, ClipboardList, FileText,
+  Activity, BriefcaseBusiness, CalendarDays, CheckSquare, ClipboardList, CreditCard, FileText,
   Gauge, Laptop, LayoutDashboard, MessageSquareText, ShieldCheck,
   Users, UserRoundCheck,
 } from 'lucide-react'
@@ -24,6 +24,7 @@ export const roleNavigation = {
   ],
   it: [
     { label: 'Equipment Provisioning Queue', icon: Laptop, page: 'provisioning' },
+    { label: 'ID Card Processing', icon: CreditCard, page: 'id-cards' },
   ],
   buddy: [
     { label: 'Overview', icon: LayoutDashboard, page: 'overview' },
